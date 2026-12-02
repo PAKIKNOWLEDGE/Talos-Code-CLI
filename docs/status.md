@@ -15,7 +15,7 @@ Companion GUI: `C:\DEV\develop\T3rra-C0d3-Talos` — [docs/status.md](https://gi
 | Scope delivered | Docs brought up to date; upstream snapshot recorded; follow-up candidates identified |
 | Out of scope | Source ports; desktop GUI; upstream merge (see [upstream-pr-watch](upstream-pr-watch.md) 2026-11-14: no P0) |
 | Stop condition | Met — documentation matches `package.json` and the recorded watch; ports need a separately authorized change |
-| Evidence | [upstream-pr-watch](upstream-pr-watch.md) 2026-11-14; [0.1.14 release notes](releases/0.1.14.md); `pnpm check:source`, `pnpm check:tsconfig`, `pnpm test:release-tools` |
+| Evidence | [upstream-pr-watch](upstream-pr-watch.md) 2026-12-02; [0.1.14 release notes](releases/0.1.14.md); `pnpm check:source`, `pnpm check:tsconfig`, `pnpm test:release-tools` |
 
 ## Product line
 
@@ -23,7 +23,7 @@ Companion GUI: `C:\DEV\develop\T3rra-C0d3-Talos` — [docs/status.md](https://gi
 | --- | --- |
 | Release line | **0.1.14** current on npm (`latest`); **0.1.13** previous |
 | Repository | [PAKIKNOWLEDGE/Talos-Code-CLI](https://github.com/PAKIKNOWLEDGE/Talos-Code-CLI) |
-| Upstream reference (2026-11-14) | `MiniMax-AI/minimax-code` main is **0.7.2** (`3c21163`), plus Python SDK 0.1.1. Merged since the 2026-11-01 scan: #566 (0.7.2 sync; image-budget behavior already ported in 0.1.13/0.1.14), #568, #579, #584, #571/#586. No P0. |
+| Upstream reference (2026-12-02) | `MiniMax-AI/minimax-code` main is **0.8.0** (`009354d`, 2026-11-28, PR #631), plus Python SDK 0.1.1. Still open from the 0.7.2 line: #568, #579, #584, #571/#586. **0.8.0 is not merged wholesale**; a reviewed subset is tracked in [upstream-pr-watch](upstream-pr-watch.md#minimax-code-080). |
 | Review candidates | #568 stack-trace exposure in local-runtime HTTP JSON; the OAuth refresh fence inside #566; #584 `exec` workspace errors. #579 needs a coordinated tool-catalog rename and Python SDK is out of scope. |
 | ACP (2026-10-09) | `session/delete` for persistent session removal; `close` unchanged (detach only) |
 | Identity (2026-10-07) | Talos / Perlica prompt rebrand on 0.1.2 line |
@@ -147,9 +147,10 @@ classifier.
 
 ## Runtime layout (v1 / v2)
 
-`packages/local-runtime-v2` (`@mavis/local-runtime-v2`, 0.1.0, 929 files) is the only runtime the TUI
-loads. It declares `@mavis/local-runtime` (v1, 0.2.1, 641 files) as a workspace dependency and
-reaches into it from 13 source files and 4 test/helper files, gathered mostly in
+`packages/local-runtime-v2` (`@mavis/local-runtime-v2`, 0.1.0, 1,015 tracked files, 917 of them under
+`src/`) is the only runtime the TUI loads. It declares `@mavis/local-runtime` (v1, 0.2.1, 1,214
+tracked files: 608 under `src/`, 572 under `assets/`) as a workspace dependency and reaches into it
+from 13 source files and 5 test/helper files, gathered mostly in
 `local-runtime-v2/src/compat/v1/`. Nothing outside v2 imports v1, so this is one runtime stacked on
 another rather than two live runtimes competing for the same job.
 
@@ -160,10 +161,10 @@ product path never reaches. What v2 actually borrows is the persistence slice: t
 session-asset, turn-diff, and communication-message stores, asset registration, and the turn-diff
 capabilities.
 
-**Decision (2026-11-17): record and observe; do not modify either package.** Upstream is mid-rewrite
-— upstream `main` has rested at `3c21163` (0.7.2) since 2026-11-04 with no merged pull request — so
-collapsing v1 into v2 is theirs to sequence first. Removing it here would absorb work they may be
-about to do and turn the next selective sync into a conflict.
+**Decision (2026-11-17, re-confirmed 2026-12-02): record and observe; do not modify either
+package.** The 0.8.0 line still ships both packages — `local-runtime-v2/package.json` keeps
+`@mavis/local-runtime: workspace:*` — so upstream has not sequenced a collapse itself, and doing it
+here would absorb work they may do and turn the next selective sync into a conflict.
 
 Revisit when upstream changes the layout (a version line that still ships `@mavis/local-runtime`, or
 a v2 tree that no longer imports it), **or by 2027-01-17**, whichever comes first. The check belongs
@@ -183,10 +184,11 @@ databases rather than in Git.
 ## Next entries (engine)
 
 1. **Security/reliability ports** — #568 (stack-trace exposure), the OAuth refresh fence from #566, and #584 (`exec` workspace errors). Each needs its own reviewed change; see [upstream-pr-watch](upstream-pr-watch.md#review-log).
-2. **Waiting boundary** — steer/reminder semantics (architecture if needed).
-3. **Deferred identity/skill renames** — [prompt identity follow-ups](superpowers/plans/2026-10-07-prompt-identity-followups.md).
-4. **Upstream watch** — [upstream-pr-watch](upstream-pr-watch.md) cadence; record the next snapshot before following npm release.
-5. **Runtime layout** — re-check [v1 / v2](#runtime-layout-v1--v2) at each pre-release scan; the observation expires on 2027-01-17 or at the first upstream layout change.
+2. **MiniMax Code 0.8.0 subset** — phased port of the reviewed items (reminder wording, preamble/delegation prompts, unified retry budget, `write` read-before-overwrite guard, paste-to-attachment with the 10→20 limit, sectioned `config.yaml` fallback, PTC behind a default-off switch, advisor behind a default-on switch). Skips `memory-manage`, multi-key rotation, ACP cold start, `computer_*` renames, and the v1/v2 layout. Scope and per-phase acceptance live in [upstream-pr-watch](upstream-pr-watch.md#minimax-code-080).
+3. **Waiting boundary** — steer/reminder semantics (architecture if needed).
+4. **Deferred identity/skill renames** — [prompt identity follow-ups](superpowers/plans/2026-10-07-prompt-identity-followups.md).
+5. **Upstream watch** — [upstream-pr-watch](upstream-pr-watch.md) cadence; record the next snapshot before following npm release.
+6. **Runtime layout** — re-check [v1 / v2](#runtime-layout-v1--v2) at each pre-release scan; the observation expires on 2027-01-17 or at the first upstream layout change.
 
 ## Reading map
 

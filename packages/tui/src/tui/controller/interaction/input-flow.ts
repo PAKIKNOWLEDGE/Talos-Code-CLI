@@ -124,7 +124,11 @@ export class TuiInputFlow {
     };
     this.options.editor.onAutocompleteSelect = onAutocompleteSelect;
     this.options.editor.onPaste = (value) => {
-      if (!isTuiTerminalImagePaste(value)) return false;
+      if (!isTuiTerminalImagePaste(value)) {
+        return this.options.composerDraft.pasteLongText(value, (text) =>
+          this.options.editor.insertTextAtCursor(text),
+        );
+      }
       void this.options.composerDraft
         .queueAttachment(value, { source: 'terminal-paste' })
         .catch((error: unknown) =>
@@ -282,13 +286,17 @@ export class TuiInputFlow {
       return { consume: true };
     }
     const preview = this.options.editor.getAttachmentPreview();
-    const previewIsImage =
+    const previewIsDismissible =
       preview &&
       (this.options.isEditImageAttachment?.(preview.id) ||
         this.options.composerDraft
           .snapshot()
-          .attachments.some((item) => item.filePath === preview.id && item.type === 'image'));
-    if (previewIsImage && matchesKey(data, 'escape')) {
+          .attachments.some(
+            (item) =>
+              item.filePath === preview.id &&
+              (item.type === 'image' || item.pastedText !== undefined),
+          ));
+    if (previewIsDismissible && matchesKey(data, 'escape')) {
       this.options.editor.dismissAttachmentPreview();
       this.lastEscapeAtMs = 0;
       return { consume: true };

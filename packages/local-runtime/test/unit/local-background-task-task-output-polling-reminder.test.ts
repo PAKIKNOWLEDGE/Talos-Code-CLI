@@ -34,7 +34,7 @@ import {
 } from '../../../local-runtime-v2/src/service/turn-system/production-composition.js';
 
 const TASK_OUTPUT_POLLING_REMINDER = `<system-reminder>
-Three task_output reads for the same task have returned an unchanged status and output cursor. Avoid repeated polling; you will be notified automatically and this conversation will resume when the background task completes.
+Three consecutive reads of the same background task have occurred. Stop polling and wait for the automatic completion notification.
 This reminder applies only to the current Turn. Do not save or generalize it into Memory, Skills, or other persistent instructions.
 </system-reminder>`;
 

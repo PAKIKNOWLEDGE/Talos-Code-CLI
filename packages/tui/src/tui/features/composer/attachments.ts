@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, extname, isAbsolute, resolve } from 'node:path';
 import type { TuiAttachment } from '../../../application/invocation.js';
+import type { TuiPastedTextSummary } from '../../../types/invocation.js';
 import { inferTuiNativeVideoMimeType } from '../../../application/video-mime.js';
 import { resolveWslPath } from '../../../host/wsl-path.js';
 import { sanitizeTerminalText } from '../../rendering/terminal-text.js';
@@ -11,10 +12,21 @@ import { getTuiTerminalImagePasteFallbackPath } from './terminal-image-paste.js'
 export type { TuiAttachment } from '../../../application/invocation.js';
 
 export function tuiAttachmentLabel(
-  attachment: { type: 'image' | 'file'; mimeType: string; fileName: string },
+  attachment: {
+    type: 'image' | 'file';
+    mimeType: string;
+    fileName: string;
+    pastedText?: Pick<TuiPastedTextSummary, 'lineCount' | 'charCount'>;
+  },
   index: number,
 ): string {
   if (attachment.type === 'image') return `[Image #${index + 1}]`;
+  if (attachment.pastedText) {
+    const { lineCount, charCount } = attachment.pastedText;
+    return lineCount > 1
+      ? `[Pasted text #${index + 1} +${lineCount} lines]`
+      : `[Pasted text #${index + 1} ${charCount} chars]`;
+  }
   if (!attachment.mimeType.startsWith('video/')) return `[File #${index + 1}]`;
   const name = attachment.fileName.replaceAll(/[\u0000-\u001F\u007F[\]]/gu, '_').trim();
   return `[Video #${index + 1} ${name || 'video'}]`;

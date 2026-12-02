@@ -60,8 +60,10 @@ export const LocalWriteToolDef = {
   description:
     'Writes a file to the local filesystem, overwriting if it exists and creating parent directories as needed.\n\n' +
     '- `path` can be workspace-relative or absolute; the desktop permission gate reviews it.\n' +
+    '- Overwriting an existing file requires reading it in this session first (a partial read with offset/limit counts), and the file must not have changed since that read; otherwise nothing is written. Read it again, then retry.\n' +
     '- Use for new files or complete rewrites; use `edit` for partial changes.\n' +
     '- Read existing content before overwriting it. Provide the complete replacement content.\n' +
+    '- Other sessions or commands may change files in the same workspace at the same time. Base a complete rewrite on the content you just read. If the file changed unexpectedly, find out why before overwriting; never discard changes you did not make, and if another session is working on the same file, coordinate with it instead of overwriting its work.\n' +
     '- Content is written literally, including line endings.\n' +
     '- On success, reports the number of bytes written and whether an existing file was overwritten.\n' +
     '- Do not proactively create documentation files unless explicitly requested.',

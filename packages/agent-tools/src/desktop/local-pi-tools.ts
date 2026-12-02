@@ -76,6 +76,15 @@ import {
 } from '../plugin-hooks/vendor-tool-response.js';
 import { buildWriteToolResult, createCapturingWriteOperations } from '../shared/write-capture.js';
 import {
+  assertOverwriteAllowed,
+  isRememberedVersionCurrent,
+  observeFileVersion,
+  rememberCurrentFileVersion,
+  rememberFileVersion,
+  WriteGuardRejectedError,
+  writeGuardRejectedResult,
+} from '../shared/file-read-ledger.js';
+import {
   applyDesktopTextLimit,
   DESKTOP_BASH_MAX_BYTES,
   DESKTOP_BASH_PREVIEW_BYTES,
@@ -124,6 +133,26 @@ export class LocalReadTool implements ToolImpl<
     if (signal?.aborted) throw new Error('Operation aborted');
     const readAbs = await resolveLocalReadPath(input.path, this.workspaceRoot);
 
+    // Record what this session saw so write can refuse an overwrite of a file
+    // it never read, or that changed after its last read (file-read-ledger.ts).
+    // An existing regular file is recorded even when read refuses or fails
+    // (binary content, blocked device, no read permission): read cannot show
+    // those by design, and write must still be able to overwrite them. Missing
+    // and non-regular files record nothing.
+    const observed = await observeFileVersion(readAbs);
+    try {
+      return await this.readResolved(ctx, input, readAbs, signal);
+    } finally {
+      if (observed && !signal?.aborted) rememberFileVersion(ctx.sessionId, observed);
+    }
+  }
+
+  private async readResolved(
+    ctx: LocalRuntimeToolContext,
+    input: LocalReadToolInput,
+    readAbs: string,
+    signal: AbortSignal | undefined,
+  ): Promise<ToolResult> {
     // Guard order (design doc §3): the device check comes first because
     // every later step that opens the file (binary sampling, PDF/notebook
     // parsing, pi itself) would hang forever on /dev/zero-style paths.
@@ -246,7 +275,7 @@ export class LocalWriteTool implements ToolImpl<
   constructor(private readonly workspaceRoot: string) {}
 
   async execute(
-    _ctx: LocalRuntimeToolContext,
+    ctx: LocalRuntimeToolContext,
     input: LocalWriteToolInput,
     signal?: AbortSignal,
   ): Promise<ToolResult> {
@@ -258,17 +287,29 @@ export class LocalWriteTool implements ToolImpl<
     // writeFile still runs inside pi's withFileMutationQueue slot: it captures
     // the old file (BOM/encoding/content) and writes with the preserved
     // encoding — see write-capture.ts / design doc.
-    const { operations, takeCapture } = createCapturingWriteOperations();
+    const { operations, takeCapture } = createCapturingWriteOperations({
+      // Both hooks run inside that same mutation-queue slot, so no other
+      // in-process write or edit can slip between the check and the write.
+      guard: {
+        beforeWrite: (path, current) => assertOverwriteAllowed(ctx.sessionId, path, current),
+        afterWrite: (path) => rememberCurrentFileVersion(ctx.sessionId, path),
+      },
+    });
     const tool = createWriteTool(this.workspaceRoot, { operations });
-    const res = await tool.execute('', input, signal);
-    const capture = takeCapture(resolveLocalCandidatePath(input.path, this.workspaceRoot));
-    return buildWriteToolResult(
-      LocalWriteToolDef.name,
-      input.path,
-      input.content,
-      capture,
-      toToolResult(LocalWriteToolDef.name, res).text,
-    );
+    try {
+      const res = await tool.execute('', input, signal);
+      const capture = takeCapture(resolveLocalCandidatePath(input.path, this.workspaceRoot));
+      return buildWriteToolResult(
+        LocalWriteToolDef.name,
+        input.path,
+        input.content,
+        capture,
+        toToolResult(LocalWriteToolDef.name, res).text,
+      );
+    } catch (err) {
+      if (!(err instanceof WriteGuardRejectedError)) throw err;
+      return writeGuardRejectedResult(LocalWriteToolDef.name, input.path, err.code);
+    }
   }
 }
 
@@ -280,11 +321,17 @@ export class LocalEditTool implements ToolImpl<
   constructor(private readonly workspaceRoot: string) {}
 
   async execute(
-    _ctx: LocalRuntimeToolContext,
+    ctx: LocalRuntimeToolContext,
     input: LocalEditToolInput,
     signal?: AbortSignal,
   ): Promise<ToolResult> {
     if (signal?.aborted) throw new Error('Operation aborted');
+
+    // Edit does not require a read. It only refreshes a read record that still
+    // matches the file, so the session can overwrite its own edit without
+    // reading the file again (file-read-ledger.ts).
+    const editPath = resolveLocalCandidatePath(input.file_path, this.workspaceRoot);
+    const recordWasCurrent = await isRememberedVersionCurrent(ctx.sessionId, editPath);
 
     // Translate the compatible style public schema (file_path + old_string +
     // new_string + optional replace_all) into pi's internal
@@ -297,6 +344,7 @@ export class LocalEditTool implements ToolImpl<
     const capture = createCapturingEditOperations();
     const tool = createEditTool(this.workspaceRoot, { operations: capture.operations });
     const res = await executeEditWithLineNumberRetry(tool, piInput, signal);
+    if (recordWasCurrent) await rememberCurrentFileVersion(ctx.sessionId, editPath);
     const result = toToolResult(LocalEditToolDef.name, res);
     const editCapture = capture.takeCapture(
       resolveLocalCandidatePath(input.file_path, this.workspaceRoot),

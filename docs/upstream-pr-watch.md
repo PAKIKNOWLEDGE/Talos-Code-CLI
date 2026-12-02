@@ -52,6 +52,36 @@ Do **not** merge upstream during a Talos feature slice unless the pre-release sc
 
 | 2026-11-17 | 1.0.1 (no new ship; permission reply assertions repaired) | Upstream main unchanged at **`3c21163`** (2026-11-04, Python SDK 0.1.1). No pull request merged since 2026-11-04. Open set unchanged: #594 #550 #538 #528 #364 #319 #317 #307 #255 #186 #146 #145. | **No** | **release: proceed** — record-only. Carried forward: the [v1 / v2 runtime-layout observation](status.md#runtime-layout-v1--v2) has to be re-checked at every scan; trigger is an upstream version line that still ships `@mavis/local-runtime`, or 2027-01-17. |
 
+| 2026-12-02 | 1.0.1 (no new ship; 0.8.0 subset review) | Upstream main **0.8.0** (`009354d`, 2026-11-28, PR #631) plus Python SDK 0.1.1. Tree delta against 0.7.2 (`3c21163`): 325 added, 6 deleted, 673 modified. Carried-over candidates unchanged: #568, #584, #579. | **No** | **no wholesale merge** �� reviewed subset only; `release/extraction.json` keeps its pinned `sourceRevision`. Scope in [MiniMax Code 0.8.0](#minimax-code-080). |
+
+## MiniMax Code 0.8.0
+
+Reviewed 2026-12-02 against `MiniMax-AI/minimax-code@009354d`. The release is **not** merged wholesale: the pinned `sourceRevision` in `release/extraction.json` is unchanged, and items are ported one at a time with their own review and tests.
+
+**Selected** (each is its own change; sizes are the upstream delta, not the Talos diff):
+
+| Item | Upstream evidence | Size |
+| --- | --- | --- |
+| Waiting/polling reminder wording | `packages/agent-modules/runaway-guard/src/reminder.ts` one line; `signals.ts` | +24/−4 |
+| Preamble speaks at phase boundaries | `_default/prompt-base-all.{md,md.hbs}` and the `_v2` system prompts | part of +1592/−617 across 45 assets |
+| Delegation criteria (search first, no duplicate scope, review to `verifier`) | `mavis/features/delegation.md.hbs` | same asset batch |
+| Unified retry budget across agent/compaction/title | `llm-retry.ts` plus four new modules | +2046/−595 and 1270 new lines |
+| `write` read-before-overwrite guard | new `agent-tools/src/shared/file-read-ledger.ts` | 158 new lines, +72/−22 in `write-capture.ts` |
+| Paste-to-attachment and 10 �� 20 attachment cap | `tui/src/application/attachment-policy.ts`, `tui/features/composer/draft.ts` | +56/−4 |
+| Sectioned `config.yaml` fallback | new `config-section-fallback.ts` / `config-section-parsers.ts` | +360/−602 in `config.ts` |
+| PTC behind a **default-off** switch | new `ptc` / `ptc-script` trees, `ptc-tool-executor.ts`, `ptc-default-config.ts` | ~4064 new lines |
+| Advisor behind a **default-on** switch | 11 advisor modules across config/shared/runtime/tui | ~2109 new lines |
+
+Both switches land in `/settings` as a "Beta features" page; no new slash command. The PTC port drops the upstream Apollo rollout plumbing (`ptc-remote-apply`, device marking, rollout hashing) because this repository has no Apollo.
+
+**Skipped**, with the reason to keep on record:
+
+- `memory` �� `memory-manage` — the upstream rename derives from `AGENT_CAPABILITY_OWNED_SKILL_IDS`, which lists 7 entries here versus the full `*-manage` set upstream. Renaming the prompt alone would silently fail.
+- Multi-key rotation — the harness is not meant to become a second gateway.
+- ACP cold start (`agent.ts` +500/−151 and five new modules) — the Desktop surface is not the priority.
+- `desktop_*` �� `computer_*` tool namespace — same reason; the browser `SKILL.md` rewrite (+364/−130 and three references) is skipped with it.
+- v1 / v2 layout collapse — see [the recorded decision](status.md#runtime-layout-v1--v2).
+
 ## References
 
 - Pinned baseline: `release/extraction.json` → `sourceRevision`

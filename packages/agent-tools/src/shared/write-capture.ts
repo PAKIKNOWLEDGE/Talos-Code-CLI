@@ -32,11 +32,13 @@ import {
   writeFile as fsWriteFile,
   mkdir as fsMkdir,
 } from 'node:fs/promises';
+import type { Stats } from 'node:fs';
 import { formatPatch, structuredPatch } from 'diff';
 
 import type { ToolResult } from '@mavis/agent-core/tools';
 import type { WriteOperations } from '@earendil-works/pi-coding-agent';
 import { withPluginHookCompatibleToolResponse } from '../plugin-hooks/vendor-tool-response.js';
+import { regularFileVersion, type FileVersion } from './file-read-ledger.js';
 
 /** Old files above this size still get BOM/encoding preservation and the
  * created/overwrote distinction, but no oldText/diff (memory + diff cost). */
@@ -133,19 +135,23 @@ interface OldFileProbe {
   existed: boolean;
   encoding: WriteEncoding;
   srcBom: boolean;
+  /** Pre-write version of a regular file; absent for new and non-regular targets. */
+  version?: FileVersion;
   oldText?: string;
   captureSkipped?: 'too_large' | 'binary';
 }
 
 async function probeOldFile(absolutePath: string): Promise<OldFileProbe> {
   const fresh: OldFileProbe = { existed: false, encoding: 'utf-8', srcBom: false };
-  let size: number;
+  let stats: Stats;
   try {
-    size = (await fsStat(absolutePath)).size;
+    stats = await fsStat(absolutePath);
   } catch (err) {
     if ((err as { code?: unknown }).code === 'ENOENT') return fresh;
     throw err;
   }
+  const size = stats.size;
+  const version = regularFileVersion(stats);
 
   if (size > WRITE_CAPTURE_MAX_BYTES) {
     // Sample just enough bytes for BOM/encoding preservation; skip oldText.
@@ -157,7 +163,7 @@ async function probeOldFile(absolutePath: string): Promise<OldFileProbe> {
       await handle.close();
     }
     const { encoding, bom } = detectEncodingFromBuffer(sample);
-    return { existed: true, encoding, srcBom: bom, captureSkipped: 'too_large' };
+    return { existed: true, encoding, srcBom: bom, version, captureSkipped: 'too_large' };
   }
 
   const raw = await fsReadFile(absolutePath);
@@ -165,9 +171,48 @@ async function probeOldFile(absolutePath: string): Promise<OldFileProbe> {
   if (encoding === 'utf-8' && raw.subarray(0, BINARY_SAMPLE_BYTES).includes(0)) {
     // NULs in a non-UTF-16 file: binary — diffing it would be garbage.
     // The overwrite itself still proceeds (status-quo semantics).
-    return { existed: true, encoding, srcBom: bom, captureSkipped: 'binary' };
+    return { existed: true, encoding, srcBom: bom, version, captureSkipped: 'binary' };
   }
-  return { existed: true, encoding, srcBom: bom, oldText: decodeText(raw, encoding) };
+  return { existed: true, encoding, srcBom: bom, version, oldText: decodeText(raw, encoding) };
+}
+
+/**
+ * Pre-write version for the guard. Reuses the probe's stat; when the probe
+ * failed, stats again so an existing file is still checked, and lets stat
+ * errors other than ENOENT refuse the write.
+ */
+async function guardedFileVersion(
+  absolutePath: string,
+  probe: OldFileProbe | undefined,
+): Promise<FileVersion | undefined> {
+  if (probe) return probe.version;
+  try {
+    return regularFileVersion(await fsStat(absolutePath));
+  } catch (err) {
+    if ((err as { code?: unknown }).code === 'ENOENT') return undefined;
+    throw err;
+  }
+}
+
+/**
+ * Optional overwrite check. Both hooks run inside pi's mutation-queue slot,
+ * so no other in-process write or edit of the same file can slip between the
+ * check, the write and the refresh.
+ */
+export interface WriteGuard {
+  /** Before any byte is written; `current` is undefined when there is no regular file. Throw to refuse. */
+  beforeWrite(absolutePath: string, current: FileVersion | undefined): Promise<void>;
+  /** After the bytes are on disk. */
+  afterWrite(absolutePath: string): Promise<void>;
+}
+
+export interface WriteCaptureOptions {
+  /**
+   * Refuses an overwrite of a file this session never read, or that changed
+   * after its last read (see file-read-ledger.ts). Omitted by the cloud host,
+   * which keeps its advisory behaviour.
+   */
+  guard?: WriteGuard;
 }
 
 /**
@@ -188,10 +233,13 @@ async function probeOldFile(absolutePath: string): Promise<OldFileProbe> {
  * abstains when several entries are pending — the caller then degrades to pi's
  * own result text rather than risking a cross-file mixup.
  */
-export function createCapturingWriteOperations(): {
+export function createCapturingWriteOperations(
+  options: WriteCaptureOptions = {},
+): {
   operations: WriteOperations;
   takeCapture(absoluteHint: string): WriteCapture | undefined;
 } {
+  const { guard } = options;
   const captures = new Map<string, WriteCapture>();
 
   const operations: WriteOperations = {
@@ -207,12 +255,16 @@ export function createCapturingWriteOperations(): {
         // own result text.
         probe = undefined;
       }
+      if (guard) {
+        await guard.beforeWrite(absolutePath, await guardedFileVersion(absolutePath, probe));
+      }
 
       const { bom: nextBom, text: body } = splitBomText(content);
       const encoding = probe?.encoding ?? 'utf-8';
       const bom = (probe?.srcBom ?? false) || nextBom;
       const buffer = encodeText(body, encoding, bom);
       await fsWriteFile(absolutePath, buffer);
+      if (guard) await guard.afterWrite(absolutePath);
 
       if (!probe) return;
       if (captures.size >= MAX_PENDING_CAPTURES) {
