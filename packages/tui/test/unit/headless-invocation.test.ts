@@ -8,6 +8,7 @@ import {
   resolveTuiExecInvocation,
   type RawTuiExecOptions,
 } from '../../src/headless/invocation.js';
+import { MINIMAX_CODE_MAX_ATTACHMENT_COUNT } from '../../src/application/attachment-policy.js';
 
 const roots: string[] = [];
 
@@ -229,11 +230,14 @@ describe('headless invocation', () => {
       resolveTuiExecInvocation(undefined, { cwd, file: ['large.bin'] }, async () => ''),
     ).rejects.toThrow('100 MB limit');
 
-    const files = Array.from({ length: 11 }, (_, index) => `file-${String(index)}.txt`);
+    const files = Array.from(
+      { length: MINIMAX_CODE_MAX_ATTACHMENT_COUNT + 1 },
+      (_, index) => `file-${String(index)}.txt`,
+    );
     await Promise.all(files.map((file) => writeFile(join(cwd, file), file)));
     await expect(
       resolveTuiExecInvocation(undefined, { cwd, file: files }, async () => ''),
-    ).rejects.toThrow('up to 10 files');
+    ).rejects.toThrow(`up to ${String(MINIMAX_CODE_MAX_ATTACHMENT_COUNT)} files`);
   });
 
   it('normalizes canonical output flags and parses the result schema', async () => {
