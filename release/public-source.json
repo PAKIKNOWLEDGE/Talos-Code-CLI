@@ -155,6 +155,7 @@
     "packages/agent-core/test/unit/pi-turn-runner/llm-retry.test.ts",
     "packages/agent-core/test/unit/pi-turn-runner/llm-stream-timeout.test.ts",
     "packages/agent-core/test/unit/pi-turn-runner/missing-tool-message.test.ts",
+    "packages/agent-core/test/unit/pi-turn-runner/orphan-tool-result.test.ts",
     "packages/agent-core/test/unit/pi-turn-runner/request-image-limit.test.ts",
     "packages/agent-extension/package.json",
     "packages/agent-extension/src/context-manager.ts",
