@@ -559,6 +559,19 @@ function applyNumericSignals(facts: LLMErrorFacts, signals: Set<LLMErrorSignal>)
 function effectiveHttpStatus(facts: LLMErrorFacts): number | undefined {
   return validHttpStatus(facts.upstreamStatusCode) ?? facts.httpStatus;
 }
+/**
+ * pi-ai reports a classifier refusal with a stable `stop_reason: refusal` token, optionally
+ * followed by the provider's category and explanation. Only the token is matched: the text after
+ * it is provider-controlled prose, so an explanation that happens to omit the word "safety" must
+ * still classify as a policy decline instead of an unclassified upstream failure.
+ */
+const PROVIDER_REFUSAL_MESSAGE_RE = /\bstop_reason:\s*refusal\b/i;
+
+/** True when an LLM error message reports a provider safety refusal; it must not be retried. */
+export function isLLMProviderRefusalMessage(message: string | undefined): boolean {
+  return typeof message === 'string' && PROVIDER_REFUSAL_MESSAGE_RE.test(message);
+}
+
 function applyMessageSignals(
   message: string | undefined,
   facts: LLMErrorFacts,
@@ -597,6 +610,9 @@ function applyMessageSignals(
   if (LLM_INVALID_REQUEST_MESSAGE_RE.test(message)) signals.add('invalid_request');
   if (LLM_REQUEST_TOO_LARGE_MESSAGE_RE.test(message)) signals.add('request_too_large');
   if (LLM_CONTEXT_OVERFLOW_MESSAGE_RE.test(message)) signals.add('context_overflow');
+  // A refusal is a deterministic policy decline. A structured status on the same error must not
+  // demote it to an unclassified failure, which is what the generic branch below requires.
+  if (isLLMProviderRefusalMessage(message)) signals.add('content_filter');
   const hasStructuredError =
     facts.existingProtocolCode !== undefined || effectiveHttpStatus(facts) !== undefined;
   if (!hasStructuredError && /\b(content.?filter|content.?policy|safety|blocked)\b/i.test(message))

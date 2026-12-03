@@ -1,5 +1,6 @@
 import {
   classifyLLMRequestRejectionMessage,
+  isLLMProviderRefusalMessage,
   LLM_ERROR_CODES,
 } from '@mavis/shared/llm-error-classifier';
 import { tuiErrorDiagnostic } from '../../../user-facing-failure.js';
@@ -94,6 +95,14 @@ export function resolveTuiRuntimeFailure(
         rejection.kind === 'image_limit'
           ? `The model provider rejected the request: the conversation carries too many images.${reasonLine}${provider}${code}\nResending fails the same way. Run /compact to summarize earlier history, or /new to start a fresh Session. Your prompt is preserved.`
           : `The model provider rejected the request as invalid.${reasonLine}${provider}${code}\nResending the same conversation fails the same way. Run /compact to summarize earlier history, or /new to start a fresh Session. Your prompt is preserved.`,
+      retryable: false,
+    };
+  }
+  if (isLLMProviderRefusalMessage(message) || isLLMProviderRefusalMessage(metadata.errorDetail)) {
+    // A classifier refusal usually arrives as an upstream error, so it has to be separated
+    // before the retry branch: resending the same prompt is declined the same way.
+    return {
+      content: `The model declined this request on policy grounds.${diagnostics}${code}\nRevise the message before sending it again. Your prompt is preserved.`,
       retryable: false,
     };
   }

@@ -55,6 +55,22 @@ describe('deterministic provider rejection presentation', () => {
     expect(failure.content).not.toContain('/retry');
   });
 
+  it('shows the refusal category and never offers /retry', () => {
+    const detail =
+      'Model declined the request (stop_reason: refusal; category: cyber): declined by the classifier.';
+    const failure = resolveTuiRuntimeFailure(
+      `BYOK provider ${PROVIDER} upstream error: ${detail}`,
+      LLM_ERROR_CODES.LLM_UPSTREAM_ERROR,
+      { errorSource: 'byok_upstream', errorDetail: detail, errorProviderId: PROVIDER },
+    );
+
+    // Upstream error code alone would offer /retry; a policy decline repeats identically.
+    expect(failure.retryable).toBe(false);
+    expect(failure.content).toContain('declined this request on policy grounds');
+    expect(failure.content).toContain('category: cyber');
+    expect(failure.content).not.toContain('/retry');
+  });
+
   it('keeps the retry guidance for an unclassified upstream failure', () => {
     const failure = resolveTuiRuntimeFailure(
       `BYOK provider ${PROVIDER} upstream error: 502 Bad Gateway`,

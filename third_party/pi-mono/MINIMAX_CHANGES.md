@@ -30,6 +30,15 @@ No upstream source files are changed in the baseline import.
 - Upstream PR: not opened.
 - Validation: `packages/agent-core/test/unit/pi-turn-runner/anthropic-missing-stop-reason.test.ts` (registered in the `capability` suite) asserts a complete stream without `stop_reason` fails, a stream that reports one still completes with its content, and the classifier reads the failure as an incomplete stream rather than a size or context rejection. Removing this patch makes the first assertion fail with `stopReason: "stop"`, which is the silent success being fixed.
 
+### 2026-12-03 - report an Anthropic classifier refusal with its category and explanation
+
+- Affected package: `packages/ai` (`@earendil-works/pi-ai`), `src/providers/anthropic.ts`.
+- Change: read `stop_details` when a `message_delta` reports `stop_reason: "refusal"` and, once the stream ends, throw a stable error naming the decline plus the provider's optional `category` and `explanation`. `mapStopReason` already mapped a refusal to `"error"`, so the stream previously threw the generic "An unknown error occurred" and the real reason was lost.
+- `stop_details` is not in the SDK types yet, so `category` and `explanation` are read defensively and may be absent; an absent field is omitted rather than rendered empty. The `stop_reason: refusal` token is what hosts match, so the provider-controlled explanation text is never parsed.
+- Change type: generic, upstreamable correctness fix. Ported from MiniMax Code 0.8.0 (`009354d`).
+- Upstream PR: not opened.
+- Validation: `packages/agent-core/test/unit/pi-turn-runner/anthropic-refusal.test.ts` (registered in the `capability` suite) asserts the category and explanation reach the error, the token survives a refusal without details, and the shared classifier reads it as a content filter that is never retried. Removing this patch makes both provider assertions fail with "An unknown error occurred", which is the symptom being fixed. `packages/tui/test/unit/runtime-error-presentation-rejection.test.ts` covers the presentation.
+
 ### 2026-09-23 — preserve Bash execution facts and bounded output
 
 - Affected package: `packages/coding-agent` (`@earendil-works/pi-coding-agent`), Bash execution, child-process observation, and output accumulation.
