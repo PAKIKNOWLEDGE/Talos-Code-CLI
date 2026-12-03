@@ -681,6 +681,19 @@ function prepareToolCallArguments(tool: AgentTool<any>, toolCall: AgentToolCall)
 	};
 }
 
+/**
+ * A call for a name this turn never offered has to tell the model that the name is
+ * unavailable here and which names it may call instead. A bare "not found" reads as a
+ * transient failure, so the model retries the same name instead of correcting itself.
+ */
+function formatMissingToolMessage(currentContext: AgentContext, toolCall: AgentToolCall): string {
+	const available = (currentContext.tools ?? []).map((tool) => tool.name);
+	if (available.length === 0) {
+		return `Tool "${toolCall.name}" is not available: this session offers no tools. Answer in text without calling a tool.`;
+	}
+	return `Tool "${toolCall.name}" is not available in this session. Available tools: ${available.join(", ")}.`;
+}
+
 async function prepareToolCall(
 	currentContext: AgentContext,
 	assistantMessage: AssistantMessage,
@@ -692,7 +705,7 @@ async function prepareToolCall(
 	if (!tool) {
 		return {
 			kind: "immediate",
-			result: createErrorToolResult(`Tool ${toolCall.name} not found`),
+			result: createErrorToolResult(formatMissingToolMessage(currentContext, toolCall)),
 			isError: true,
 		};
 	}

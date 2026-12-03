@@ -39,6 +39,14 @@ No upstream source files are changed in the baseline import.
 - Upstream PR: not opened.
 - Validation: `packages/agent-core/test/unit/pi-turn-runner/anthropic-refusal.test.ts` (registered in the `capability` suite) asserts the category and explanation reach the error, the token survives a refusal without details, and the shared classifier reads it as a content filter that is never retried. Removing this patch makes both provider assertions fail with "An unknown error occurred", which is the symptom being fixed. `packages/tui/test/unit/runtime-error-presentation-rejection.test.ts` covers the presentation.
 
+### 2026-12-03 - name an unavailable tool and the tools the turn does offer
+
+- Affected package: `packages/agent` (`@earendil-works/pi-agent-core`), `src/agent-loop.ts` (`prepareToolCall`).
+- Change: a call for a tool name this turn never offered now returns `Tool "<name>" is not available in this session. Available tools: <names>.` instead of `Tool <name> not found`. When the turn offers no tools at all, the result says so and asks for a text answer. The call still becomes an error tool result and the loop still continues, so the model reads the correction and can change its next request. Nothing is removed from the conversation and no host option is involved.
+- Change type: generic, upstreamable wording fix. Follows MiniMax Code 0.8.0 (`009354d`) in outcome only: upstream reaches it through opt-in host seams (`missingToolMessage`, `resolveMissingTool`, `unexpectedToolCallFallback`) that a host must supply, and `unexpectedToolCallFallback` deletes the call instead. This distribution keeps one behavior across every session and improves the result the model already receives.
+- Upstream PR: not opened.
+- Validation: `packages/agent-core/test/unit/pi-turn-runner/missing-tool-message.test.ts` (registered in the `capability` suite) asserts the unavailable name, the available tool list, the no-tools wording, and that a second model request follows. Removing this patch makes both assertions fail with `Tool missing not found`.
+
 ### 2026-09-23 — preserve Bash execution facts and bounded output
 
 - Affected package: `packages/coding-agent` (`@earendil-works/pi-coding-agent`), Bash execution, child-process observation, and output accumulation.
