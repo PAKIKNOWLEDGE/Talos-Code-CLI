@@ -13,6 +13,14 @@ This directory vendors `pi-mono` as source so MiniMax can patch, validate, and s
 
 No upstream source files are changed in the baseline import.
 
+### 2026-12-03 - keep unsafe integer literals as their source digits
+
+- Affected package: `packages/ai` (`@earendil-works/pi-ai`), `src/utils/json-parse.ts`.
+- Change: add an optional reviver to `parseJsonWithRepair` and pass `preserveUnsafeIntegerSource` from `parseStreamingJson`, so an unquoted integer literal that a double cannot represent exactly stays as its source digits. A string parameter then receives the digits the model emitted instead of the rounded value; number and integer parameters still coerce to the same double as before.
+- Change type: generic, upstreamable correctness fix. Relies on `JSON.parse` source text access (Node 21+); the distribution requires Node >=22.19, so the no-context fallback is unreachable here.
+- Upstream PR: not opened. Ported from MiniMax Code 0.8.0 (`009354d`).
+- Validation: `packages/agent-core/test/unit/pi-ai-unsafe-integer.test.ts` (registered in the `capability` suite) asserts the digits survive for a plain JSON Schema string parameter, that numeric parameters keep double semantics, and that safe integers, floats and exponent literals are untouched. The vendored `packages/ai/test/tool-argument-unsafe-integer.test.ts` mirrors the upstream streaming test but remains outside this distribution's verification.
+
 ### 2026-09-23 — preserve Bash execution facts and bounded output
 
 - Affected package: `packages/coding-agent` (`@earendil-works/pi-coding-agent`), Bash execution, child-process observation, and output accumulation.
