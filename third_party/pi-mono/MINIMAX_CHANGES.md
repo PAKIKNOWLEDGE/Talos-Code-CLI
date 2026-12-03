@@ -21,6 +21,15 @@ No upstream source files are changed in the baseline import.
 - Upstream PR: not opened. Ported from MiniMax Code 0.8.0 (`009354d`).
 - Validation: `packages/agent-core/test/unit/pi-ai-unsafe-integer.test.ts` (registered in the `capability` suite) asserts the digits survive for a plain JSON Schema string parameter, that numeric parameters keep double semantics, and that safe integers, floats and exponent literals are untouched. The vendored `packages/ai/test/tool-argument-unsafe-integer.test.ts` mirrors the upstream streaming test but remains outside this distribution's verification.
 
+### 2026-12-03 - fail an Anthropic Messages stream that never reported a stop_reason
+
+- Affected package: `packages/ai` (`@earendil-works/pi-ai`), `src/providers/anthropic.ts` (`iterateAnthropicEvents`).
+- Change: track whether any `message_delta` carried a non-empty string `stop_reason`, and after the stream closes cleanly throw when it never did. The Request Builder starts `stopReason` at `"stop"`, so a message the upstream cut short — for example mid-thinking — arrived as a clean completion with partial content. Earlier deltas may legitimately carry `null`, so only the whole stream decides, and the existing `message_start` / `message_stop` guards keep their own messages.
+- Diagnostics are structural only: message-delta, raw-event and message-event counts plus elapsed timings. No payload, prompt, reasoning or credential text is recorded.
+- Change type: generic, upstreamable correctness fix. Ported from MiniMax Code 0.8.0 (`009354d`).
+- Upstream PR: not opened.
+- Validation: `packages/agent-core/test/unit/pi-turn-runner/anthropic-missing-stop-reason.test.ts` (registered in the `capability` suite) asserts a complete stream without `stop_reason` fails, a stream that reports one still completes with its content, and the classifier reads the failure as an incomplete stream rather than a size or context rejection. Removing this patch makes the first assertion fail with `stopReason: "stop"`, which is the silent success being fixed.
+
 ### 2026-09-23 — preserve Bash execution facts and bounded output
 
 - Affected package: `packages/coding-agent` (`@earendil-works/pi-coding-agent`), Bash execution, child-process observation, and output accumulation.

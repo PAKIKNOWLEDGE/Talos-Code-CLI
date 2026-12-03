@@ -150,6 +150,7 @@
     "packages/agent-core/test/unit/image-dimensions.test.ts",
     "packages/agent-core/test/unit/image-fixtures.ts",
     "packages/agent-core/test/unit/pi-ai-unsafe-integer.test.ts",
+    "packages/agent-core/test/unit/pi-turn-runner/anthropic-missing-stop-reason.test.ts",
     "packages/agent-core/test/unit/pi-turn-runner/llm-retry.test.ts",
     "packages/agent-core/test/unit/pi-turn-runner/llm-stream-timeout.test.ts",
     "packages/agent-core/test/unit/pi-turn-runner/request-image-limit.test.ts",

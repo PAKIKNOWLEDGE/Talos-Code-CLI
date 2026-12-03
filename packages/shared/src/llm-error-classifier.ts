@@ -63,6 +63,7 @@ export type LLMErrorSignal =
   | 'image_limit'
   | 'invalid_request'
   | 'request_too_large'
+  | 'incomplete_stream'
   | 'context_overflow';
 
 export interface LLMErrorFacts {
@@ -165,6 +166,20 @@ function isLLMUsageLimitUpstreamStatusCode(statusCode: number | undefined): bool
   return statusCode !== undefined && LLM_USAGE_LIMIT_UPSTREAM_STATUS_CODE_SET.has(statusCode);
 }
 
+/**
+ * pi-ai's Messages stream completeness guard for a provider stream that ended
+ * without a non-empty `stop_reason`: the upstream truncated the answer. Only this
+ * wording matches, whatever provider prefix precedes it; the `without
+ * message_start` / `before message_stop` guards keep their own classification.
+ * The diagnostics after it are event counts and timings, so they must never feed
+ * the numeric status/code heuristics.
+ */
+const MISSING_STOP_REASON_MESSAGE_RE = /\bstream ended without stop_reason\b/;
+
+function isLLMIncompleteStreamMessage(message: string | undefined): boolean {
+  return typeof message === 'string' && MISSING_STOP_REASON_MESSAGE_RE.test(message);
+}
+
 /** Best-effort, bounded and no-throw extraction of stable LLM error facts. */
 export function normalizeLLMError(input: LLMErrorInput): NormalizedLLMError {
   try {
@@ -190,6 +205,13 @@ export function normalizeLLMError(input: LLMErrorInput): NormalizedLLMError {
     facts.upstreamStatusCode ??= legacy.upstreamStatusCode;
     facts.existingProtocolCode ??= legacy.existingProtocolCode;
     const message = legacy.message ?? visibleMessage;
+    if (isLLMIncompleteStreamMessage(visibleMessage)) {
+      // Counts and millisecond timings in the diagnostics look like status codes
+      // (429, 1008, 2066, ...); keep only the structural signal.
+      signals.add('incomplete_stream');
+      const bounded = sanitizeMessage(visibleMessage ?? '');
+      return { facts, ...(bounded ? { sanitizedMessage: bounded } : {}) };
+    }
     applyMessageSignals(message, facts, signals);
     // Payload extraction keeps only the inner `message`, which drops a JSON
     // `type` such as `invalid_request_error`; check the raw text for the

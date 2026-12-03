@@ -127,6 +127,7 @@
       "packages/agent-core/test/unit/pi-turn-runner/llm-retry.test.ts",
       "packages/agent-core/test/unit/pi-turn-runner/llm-stream-timeout.test.ts",
       "packages/agent-core/test/unit/pi-turn-runner/request-image-limit.test.ts",
+      "packages/agent-core/test/unit/pi-turn-runner/anthropic-missing-stop-reason.test.ts",
       "packages/local-runtime-v2/src/service/turn-system/agent-host/execution/executor.test.ts",
       "packages/local-runtime-v2/src/service/turn-system/agent-host/runner/policy/local-turn-permission-gate.test.ts",
       "packages/local-runtime-v2/src/services.test.ts",
