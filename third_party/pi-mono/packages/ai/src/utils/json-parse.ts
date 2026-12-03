@@ -93,7 +93,9 @@ const INTEGER_LITERAL = /^-?(?:0|[1-9]\d*)$/;
  * numbers. Plain JSON.parse rounds them to the nearest double, and schema coercion then
  * stringifies the rounded value, so a string parameter silently receives different digits.
  * Keeping the source text lets string parameters receive the digits the model emitted, while
- * number/integer parameters coerce the string back to the same double as before.
+ * number/integer parameters coerce the string back to the same double as before. A field the
+ * schema leaves untyped keeps the string, since nothing coerces it; that replaces a silently
+ * rounded number rather than adding a rounding step.
  * Relies on JSON.parse source text access (Node 21+); without it the rounded number is kept.
  */
 const preserveUnsafeIntegerSource: JsonReviver = (_key, value, context) => {

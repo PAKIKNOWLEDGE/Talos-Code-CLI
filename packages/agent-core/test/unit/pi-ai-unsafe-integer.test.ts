@@ -90,4 +90,22 @@ describe('pi-ai tool arguments beyond Number.MAX_SAFE_INTEGER', () => {
       inner: '9007199254740993',
     });
   });
+
+  it('keeps the digits as a string for a field the schema leaves untyped', () => {
+    const passthrough = {
+      name: 'passthrough',
+      description: 'Forward an arbitrary payload.',
+      parameters: { type: 'object', additionalProperties: true },
+    } as unknown as Tool;
+
+    const validated = validateToolArguments(
+      passthrough,
+      toolCallFrom('passthrough', '{"runId":440103198004279575,"retries":2}'),
+    ) as { runId: unknown; retries: unknown };
+
+    // Nothing coerces an untyped field, so the exact digits arrive as a string. The double
+    // path would have delivered 440103198004279550 instead.
+    expect(validated.runId).toBe('440103198004279575');
+    expect(validated.retries).toBe(2);
+  });
 });
