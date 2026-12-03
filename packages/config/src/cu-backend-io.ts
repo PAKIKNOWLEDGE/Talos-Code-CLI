@@ -1,6 +1,6 @@
 import fs from 'node:fs';
-import path from 'node:path';
 import yaml from 'js-yaml';
+import { withConfigFileLockSync } from './config-file-lock.js';
 import { writePrivateConfigFileSync } from './private-config-file.js';
 import { getConfig, getConfigPath, resetConfig } from './config.js';
 import {
@@ -27,11 +27,9 @@ export function getCuBackend(): CuBackend {
  * Persist the Computer Use backend selection to `config.yaml` and reset the
  * cached `Config` so the next {@link getCuBackend} call observes the change.
  *
- * NOTE: This writer performs a non-atomic read-modify-write and is **not**
- * lockfile-protected. Concurrent mutations should go through the runtime
- * config writer/facade so hosts can deep-merge, lock, and emit
- * `config.updated`. This helper exists for one-shot CLI / test paths that do
- * not need that machinery.
+ * The cross-process config lock is held across the read-modify-write so a
+ * concurrent writer cannot drop this field, and the document is replaced in one
+ * step so a failure cannot leave a truncated config behind.
  */
 export function setCuBackend(value: CuBackend): void {
   if (!VALID_BACKENDS.has(value)) {
@@ -39,21 +37,38 @@ export function setCuBackend(value: CuBackend): void {
   }
 
   const configPath = getConfigPath();
-  let raw: Record<string, unknown> = {};
-  try {
-    const text = fs.readFileSync(configPath, 'utf-8');
-    const parsed = yaml.load(text);
-    if (parsed != null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      raw = parsed as Record<string, unknown>;
-    }
-  } catch {
-    // Missing / unreadable file → treat as empty so we still write the field.
-  }
-
-  raw.cuBackend = value;
-  fs.mkdirSync(path.dirname(configPath), { recursive: true });
-  writePrivateConfigFileSync(configPath, yaml.dump(raw));
+  withConfigFileLockSync(configPath, () => {
+    const raw = readConfigDocumentForWrite(configPath);
+    raw.cuBackend = value;
+    writePrivateConfigFileSync(configPath, yaml.dump(raw));
+  });
   resetConfig();
+}
+
+/**
+ * A document that exists but cannot be read or parsed must abort the update:
+ * treating it as empty would replace the user's whole config with one field.
+ */
+function readConfigDocumentForWrite(configPath: string): Record<string, unknown> {
+  let text: string;
+  try {
+    text = fs.readFileSync(configPath, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    throw error;
+  }
+  let parsed: unknown;
+  try {
+    parsed = yaml.load(text);
+  } catch {
+    // YAML errors quote the document, which may contain API keys.
+    throw new Error('Invalid config.yaml: unable to parse YAML');
+  }
+  if (parsed == null) return {};
+  if (typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('Invalid config.yaml: expected a YAML mapping');
+  }
+  return parsed as Record<string, unknown>;
 }
 
 /**

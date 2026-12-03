@@ -50,26 +50,23 @@ describe("private config writes", () => {
     expect(fs.readFileSync(file, "utf8")).toBe("original");
   });
 
-  it.each(["fchmodSync", "ftruncateSync"] as const)(
-    "closes the descriptor and stops writing when %s fails",
-    (operation) => {
-      fs.writeFileSync(file, "original");
-      const failure = Object.assign(new Error("synthetic failure"), {
-        code: "EPERM",
-      });
-      vi.spyOn(fs, operation).mockImplementation(() => {
-        throw failure;
-      });
-      const write = vi.spyOn(fs, "writeFileSync");
-      const close = vi.spyOn(fs, "closeSync");
-      expect(() => writePrivateConfigFileSync(file, "replacement")).toThrow(
-        failure,
-      );
-      expect(write).not.toHaveBeenCalled();
-      expect(close).toHaveBeenCalledTimes(1);
-      expect(fs.readFileSync(file, "utf8")).toBe("original");
-    },
-  );
+  it("closes the descriptor and stops writing when fchmodSync fails", () => {
+    fs.writeFileSync(file, "original");
+    const failure = Object.assign(new Error("synthetic failure"), {
+      code: "EPERM",
+    });
+    vi.spyOn(fs, "fchmodSync").mockImplementation(() => {
+      throw failure;
+    });
+    const write = vi.spyOn(fs, "writeFileSync");
+    const close = vi.spyOn(fs, "closeSync");
+    expect(() => writePrivateConfigFileSync(file, "replacement")).toThrow(
+      failure,
+    );
+    expect(write).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(fs.readFileSync(file, "utf8")).toBe("original");
+  });
 
   it("propagates a write failure and closes the descriptor", () => {
     const failure = new Error("synthetic write failure");
@@ -82,4 +79,53 @@ describe("private config writes", () => {
     );
     expect(close).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps the previous document when the replacement cannot be published", () => {
+    fs.writeFileSync(file, "original");
+    const failure = Object.assign(new Error("synthetic replace failure"), {
+      code: "EIO",
+    });
+    vi.spyOn(fs, "renameSync").mockImplementation(() => {
+      throw failure;
+    });
+    expect(() => writePrivateConfigFileSync(file, "replacement")).toThrow(
+      failure,
+    );
+    expect(fs.readFileSync(file, "utf8")).toBe("original");
+    expect(fs.readdirSync(root)).toEqual(["config.yaml"]);
+  });
+
+  it("retries a replacement that another process still has open", () => {
+    fs.writeFileSync(file, "original");
+    const busy = Object.assign(new Error("synthetic share violation"), {
+      code: "EPERM",
+    });
+    const rename = fs.renameSync;
+    let attempts = 0;
+    vi.spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      attempts += 1;
+      if (attempts === 1) throw busy;
+      return rename(from, to);
+    });
+    writePrivateConfigFileSync(file, "replacement");
+    expect(attempts).toBe(2);
+    expect(fs.readFileSync(file, "utf8")).toBe("replacement");
+  });
+
+  it("leaves no temporary document behind after a write", () => {
+    writePrivateConfigFileSync(file, "logLevel: info\n");
+    expect(fs.readdirSync(root)).toEqual(["config.yaml"]);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "replaces the target of a symlinked document instead of the link",
+    () => {
+      const target = join(root, "linked.yaml");
+      fs.writeFileSync(target, "original");
+      fs.symlinkSync(target, file);
+      writePrivateConfigFileSync(file, "replacement");
+      expect(fs.lstatSync(file).isSymbolicLink()).toBe(true);
+      expect(fs.readFileSync(target, "utf8")).toBe("replacement");
+    },
+  );
 });
